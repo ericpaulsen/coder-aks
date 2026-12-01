@@ -27,6 +27,6 @@ jobs:
         run: |
           coder templates push kubernetes \
             --directory templates/kubernetes \
-            --name "$(git rev-parse --short HEAD)" \
+            --name "$(git rev-parse --short HEAD)-${{ github.run_id }}" \
             --message "$(git log -1 --pretty=%s)" \
             --yes

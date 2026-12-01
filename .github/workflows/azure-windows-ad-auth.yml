@@ -24,11 +24,16 @@ jobs:
           chmod +x /usr/local/bin/coder
 
       - name: Push template to Coder
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          SUBNET_ID: ${{ vars.AZURE_SUBNET_ID }}
         run: |
+          test -n "$RESOURCE_GROUP" || { echo "Set the AZURE_RESOURCE_GROUP repository variable"; exit 1; }
+          test -n "$SUBNET_ID" || { echo "Set the AZURE_SUBNET_ID repository variable"; exit 1; }
           coder templates push azure-windows-ad-auth \
             --directory templates/azure-windows-ad-auth \
-            --name "$(git rev-parse --short HEAD)" \
+            --name "$(git rev-parse --short HEAD)-${{ github.run_id }}" \
             --message "$(git log -1 --pretty=%s)" \
             --yes \
-            --variable resource_group_name="${{ vars.AZURE_RESOURCE_GROUP }}" \
-            --variable subnet_id="${{ vars.AZURE_SUBNET_ID }}"
+            --variable resource_group_name="$RESOURCE_GROUP" \
+            --variable subnet_id="$SUBNET_ID"

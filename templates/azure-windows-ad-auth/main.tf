@@ -149,22 +149,22 @@ resource "azurerm_windows_virtual_machine" "main" {
 
   provisioner "local-exec" {
     when    = create
-    command = "az vm extension set --vm-name ${local.prefix}-vm --name AADLoginForWindows --publisher Microsoft.Azure.ActiveDirectory -g ${local.resource_group_name}"
+    command = "az vm extension set --ids ${self.id} --name AADLoginForWindows --publisher Microsoft.Azure.ActiveDirectory"
   }
 
   provisioner "local-exec" {
     when    = create
-    command = "az vm restart --ids ${azurerm_windows_virtual_machine.main.id}"
+    command = "az vm restart --ids ${self.id}"
   }
 
   provisioner "local-exec" {
     when    = destroy
-    command = "az vm start --name ${self.name} -g ${self.resource_group_name}"
+    command = "az vm start --ids ${self.id}"
   }
 
   provisioner "local-exec" {
     when    = destroy
-    command = "az vm run-command invoke --command-id RunPowerShellScript --name ${self.name} -g ${self.resource_group_name} --scripts 'Dsregcmd /leave'"
+    command = "az vm run-command invoke --ids ${self.id} --command-id RunPowerShellScript --scripts 'Dsregcmd /leave'"
   }
 
   tags = {

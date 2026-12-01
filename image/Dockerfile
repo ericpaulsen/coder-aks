@@ -3,12 +3,12 @@
 # these CLIs (for example the az commands in the Windows template) need them
 # on the server image.
 #
-# Build it for the Coder version you deploy, and use the same version as the
-# Helm chart:
+# Build it for the Coder version you deploy (CODER_VERSION defaults to the
+# version in helm/values.yaml), and use the same version as the Helm chart:
 #
 #   docker build --build-arg CODER_VERSION=2.38.11 \
 #     -t <registry>/coder-multi-cloud:2.38.11 image/
-ARG CODER_VERSION
+ARG CODER_VERSION=2.38.11
 FROM ghcr.io/coder/coder:v${CODER_VERSION}
 
 USER root

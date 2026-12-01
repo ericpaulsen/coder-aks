@@ -69,7 +69,7 @@ the `coder.example.com` domain, and the `<placeholders>` in
 
    - OIDC: `azure-ad-secret`
    - External auth: `github-secret`, `gitlab-secret`, `jfrog-secret`
-   - GCP and GKE: `gcp-service-account-key`, `gke-kubeconfig`
+   - GCP and GKE (optional, commented out by default): `gcp-service-account-key`, `gke-kubeconfig`
    - Private CA: `private-ca`
 
    Remove the env vars, volumes, and startup commands for anything you don't use.
@@ -120,7 +120,8 @@ and environment variables. A few things to note:
 - Coder image is `coder-multi-cloud:<coder-version>`, built from
   [`image/Dockerfile`](./image/Dockerfile): the official Coder image with the
   `az` & `gcloud` CLIs added
-- A GCP service account key and a GKE `kubeconfig` are mounted into the Coder pod
+- A GCP service account key and a GKE `kubeconfig` can be mounted into the
+  Coder pod for GCP templates (commented out by default)
 - GitHub, GitLab, and JFrog Artifactory integrations enable access from Coder workspaces
 - Terraform authenticates to Azure with Microsoft Entra Workload ID, configured
   by the `azure.workload.identity/use` pod label and the

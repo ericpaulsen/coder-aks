@@ -147,24 +147,41 @@ resource "azurerm_windows_virtual_machine" "main" {
     setting = "FirstLogonCommands"
   }
 
+  # Each az command logs in again first. The workload identity token that az
+  # login exchanges expires after about an hour, so a login made once when the
+  # Coder pod started can't be reused. The workload identity webhook keeps
+  # AZURE_FEDERATED_TOKEN_FILE current. Destroy-time provisioners can't
+  # reference locals, so the login command is repeated in each one.
   provisioner "local-exec" {
     when    = create
-    command = "az vm extension set --ids ${self.id} --name AADLoginForWindows --publisher Microsoft.Azure.ActiveDirectory"
+    command = <<-EOT
+      az login --service-principal -u "$AZURE_CLIENT_ID" -t "$AZURE_TENANT_ID" --federated-token "$(cat "$AZURE_FEDERATED_TOKEN_FILE")" --output none &&
+      az vm extension set --ids ${self.id} --name AADLoginForWindows --publisher Microsoft.Azure.ActiveDirectory
+    EOT
   }
 
   provisioner "local-exec" {
     when    = create
-    command = "az vm restart --ids ${self.id}"
+    command = <<-EOT
+      az login --service-principal -u "$AZURE_CLIENT_ID" -t "$AZURE_TENANT_ID" --federated-token "$(cat "$AZURE_FEDERATED_TOKEN_FILE")" --output none &&
+      az vm restart --ids ${self.id}
+    EOT
   }
 
   provisioner "local-exec" {
     when    = destroy
-    command = "az vm start --ids ${self.id}"
+    command = <<-EOT
+      az login --service-principal -u "$AZURE_CLIENT_ID" -t "$AZURE_TENANT_ID" --federated-token "$(cat "$AZURE_FEDERATED_TOKEN_FILE")" --output none &&
+      az vm start --ids ${self.id}
+    EOT
   }
 
   provisioner "local-exec" {
     when    = destroy
-    command = "az vm run-command invoke --ids ${self.id} --command-id RunPowerShellScript --scripts 'Dsregcmd /leave'"
+    command = <<-EOT
+      az login --service-principal -u "$AZURE_CLIENT_ID" -t "$AZURE_TENANT_ID" --federated-token "$(cat "$AZURE_FEDERATED_TOKEN_FILE")" --output none &&
+      az vm run-command invoke --ids ${self.id} --command-id RunPowerShellScript --scripts 'Dsregcmd /leave'
+    EOT
   }
 
   tags = {
@@ -181,7 +198,10 @@ resource "null_resource" "stop_vm" {
   depends_on = [azurerm_windows_virtual_machine.main]
   provisioner "local-exec" {
     # Use deallocate so the VM is not charged
-    command = "az vm deallocate --ids ${azurerm_windows_virtual_machine.main.id}"
+    command = <<-EOT
+      az login --service-principal -u "$AZURE_CLIENT_ID" -t "$AZURE_TENANT_ID" --federated-token "$(cat "$AZURE_FEDERATED_TOKEN_FILE")" --output none &&
+      az vm deallocate --ids ${azurerm_windows_virtual_machine.main.id}
+    EOT
   }
 }
 
@@ -190,7 +210,10 @@ resource "null_resource" "start" {
   count      = data.coder_workspace.me.transition == "start" ? 1 : 0
   depends_on = [azurerm_windows_virtual_machine.main]
   provisioner "local-exec" {
-    command = "az vm start --ids ${azurerm_windows_virtual_machine.main.id}"
+    command = <<-EOT
+      az login --service-principal -u "$AZURE_CLIENT_ID" -t "$AZURE_TENANT_ID" --federated-token "$(cat "$AZURE_FEDERATED_TOKEN_FILE")" --output none &&
+      az vm start --ids ${azurerm_windows_virtual_machine.main.id}
+    EOT
   }
 }
 

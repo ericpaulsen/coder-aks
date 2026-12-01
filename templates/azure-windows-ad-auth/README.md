@@ -16,9 +16,9 @@ the desktop over RDP with their Entra ID credentials.
 - Terraform authenticates to Azure with the Coder pod's workload identity, so
   `ARM_SUBSCRIPTION_ID` must be set on the Coder deployment (see
   [`helm/values.yaml`](../../helm/values.yaml)).
-- The Coder image must include the `az` CLI, logged in at startup. The
-  template uses it to install the Entra ID extension and to start, stop, and
-  deallocate the VM.
+- The Coder image must include the `az` CLI. The template uses it to install
+  the Entra ID extension and to start, stop, and deallocate the VM, and logs
+  it in with the workload identity before each command.
 - Set these template variables when you push the template:
   - `resource_group_name`: an existing resource group for the VMs
   - `subnet_id`: an existing subnet the VMs attach to, such as the AKS node subnet

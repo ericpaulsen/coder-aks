@@ -3,13 +3,17 @@ coder:
   - /bin/sh
   commandArgs:
   - -c
-  # az & gcloud CLIs auth'd prior to instantiating Coder server. The workload
-  # identity webhook injects AZURE_CLIENT_ID, AZURE_TENANT_ID, and
-  # AZURE_FEDERATED_TOKEN_FILE into the pod.
+  # az CLI auth'd prior to instantiating Coder server. The workload identity
+  # webhook injects AZURE_CLIENT_ID, AZURE_TENANT_ID, and
+  # AZURE_FEDERATED_TOKEN_FILE into the pod. This login expires after about an
+  # hour, so templates that call az log in again before each command.
+  #
+  # For GCP templates, uncomment the GCP volume and mount below and add this
+  # before `exec /opt/coder server`:
+  #   gcloud auth activate-service-account --key-file=/var/secrets/gcp/gcp-service-account-key &&
   - >-
     az login --service-principal -u "$AZURE_CLIENT_ID" -t "$AZURE_TENANT_ID"
     --federated-token "$(cat "$AZURE_FEDERATED_TOKEN_FILE")" &&
-    gcloud auth activate-service-account --key-file=/var/secrets/gcp/gcp-service-account-key &&
     exec /opt/coder server
 
   image:
@@ -36,14 +40,16 @@ coder:
       # client ID of the user-assigned managed identity
       azure.workload.identity/client-id: <managed-identity-client-id>
 
-  # GCP credentials for Terraform, a GKE kubeconfig, and a private CA
+  # A private CA, plus optional GCP credentials for Terraform and a GKE
+  # kubeconfig. No template in this repo uses GCP or GKE, so those are
+  # commented out; uncomment them (and the gcloud login above) to use them.
   volumes:
-  - name: gke-kubeconfig
-    secret:
-      secretName: gke-kubeconfig
-  - name: gcp-service-account-key
-    secret:
-      secretName: gcp-service-account-key
+  # - name: gke-kubeconfig
+  #   secret:
+  #     secretName: gke-kubeconfig
+  # - name: gcp-service-account-key
+  #   secret:
+  #     secretName: gcp-service-account-key
   - name: private-ca
     secret:
       secretName: private-ca
@@ -55,12 +61,12 @@ coder:
     mountPath: /etc/ssl/certs/private-ca.pem
     subPath: private-ca.pem
     readOnly: true
-  - name: gke-kubeconfig
-    mountPath: /var/secrets/gke
-    readOnly: true
-  - name: gcp-service-account-key
-    mountPath: /var/secrets/gcp
-    readOnly: true
+  # - name: gke-kubeconfig
+  #   mountPath: /var/secrets/gke
+  #   readOnly: true
+  # - name: gcp-service-account-key
+  #   mountPath: /var/secrets/gcp
+  #   readOnly: true
 
   # Coder configuration
   env:

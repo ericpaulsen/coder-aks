@@ -1,0 +1,32 @@
+name: Push kubernetes template
+
+# Manual-only example. To push on every change instead, add a trigger such as:
+#   push:
+#     branches: [main]
+#     paths: ["templates/kubernetes/**"]
+on:
+  workflow_dispatch:
+
+env:
+  CODER_URL: ${{ vars.CODER_URL }}
+  CODER_SESSION_TOKEN: ${{ secrets.CODER_SESSION_TOKEN }}
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install the Coder CLI
+        run: |
+          curl -fsSL "$CODER_URL/bin/coder-linux-amd64" -o /usr/local/bin/coder
+          chmod +x /usr/local/bin/coder
+
+      - name: Push template to Coder
+        run: |
+          coder templates push kubernetes \
+            --directory templates/kubernetes \
+            --name "$(git rev-parse --short HEAD)-${{ github.run_id }}" \
+            --message "$(git log -1 --pretty=%s)" \
+            --yes

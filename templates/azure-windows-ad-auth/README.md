@@ -1,49 +1,55 @@
 ---
-name: Windows Development Template
-description: This template supports `CEIC`.
-tags: [cloud, azure, windows]
+display_name: Azure Windows VM (Entra ID)
+description: Windows Server VM in Azure with Microsoft Entra ID sign-in over RDP
 icon: /icon/azure.png
+tags: [vm, windows, azure]
 ---
 
-# Windows Development Template
+# Azure Windows VM with Entra ID sign-in
 
-This template creates a Windows Virtual Machine in Azure with Entra ID as the authentication mechanism.
-Users connect to the Windows Desktop via RDP using the Microsoft Remote Desktop client.
+This template creates a Windows Server 2022 VM in Azure and joins it to
+Microsoft Entra ID with the `AADLoginForWindows` extension. Users connect to
+the desktop over RDP with their Entra ID credentials.
 
-## Note
+## Prerequisites
 
-* Workspace name must be less than 32 characters.
+- Terraform authenticates to Azure with the Coder pod's workload identity, so
+  `ARM_SUBSCRIPTION_ID` must be set on the Coder deployment (see
+  [`helm/values.yaml`](../../helm/values.yaml)).
+- The Coder image must include the `az` CLI. The template uses it to install
+  the Entra ID extension and to start, stop, and deallocate the VM, and logs
+  it in with the workload identity before each command.
+- Set these template variables when you push the template:
+  - `resource_group_name`: an existing resource group for the VMs
+  - `subnet_id`: an existing subnet the VMs attach to, such as the AKS node subnet
+  - `location`: the Azure region (defaults to `eastus2`)
 
-* Workspace will be stopped automatically after 8 hrs. If you want to extend, modify the schedule accordingly after launching your workspace.
+## Notes
 
-## Login Instructions
+- Workspace names must be shorter than 32 characters.
+- Stopping the workspace deallocates the VM so it isn't billed for compute.
 
-1. Setup Coder CLI (one Time Activity)
+## Connect
 
-* For Windows: go to [https://github.com/coder/coder/releases/latest](https://github.com/coder/coder/releases/latest), download the `.exe` file
+1. Install the Coder CLI: download it from
+   [GitHub releases](https://github.com/coder/coder/releases/latest) on
+   Windows, or run this on Linux or macOS:
 
-* For Linux or MAC
+   ```sh
+   curl -fsSL https://coder.com/install.sh | sh
+   ```
 
-``` console
-curl -fsSL https://coder.com/install.sh | sh
-```
+1. Log in:
 
-1. Open terminal and execute the command to authenticate:
+   ```sh
+   coder login <url>
+   ```
 
-* `coder login <url>`
-* It will redirect to browser and display the token, use the same token to authenticate
+1. Forward a local port to RDP (3389) on the workspace:
 
-1. Execute the following command to configure coder ssh
+   ```sh
+   coder port-forward <workspace-name> --tcp 8080:3389
+   ```
 
-* `coder config-ssh`
-
-1. Open secure tunnel to connect with your workspaces.
-
-* `coder tunnel <workspace name> --tcp <local Port>:3389`
-* `Ex: coder tunnel my-workspcae --tcp 8080:3389`
-
-1. Now open your local Remote Desktop Connection (RDC) client and provide details as below to connect with your workspace.
-
-* `localhost:<local port>`  -->  Ex: `localhost:8080`
-* `User Name: <SHORT ID>@corp.net`
-* `Password: Laptop/System Password`
+1. Open your Remote Desktop client and connect to `localhost:8080` with your
+   Entra ID user name (for example `user@example.com`) and password.

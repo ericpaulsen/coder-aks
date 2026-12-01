@@ -12,7 +12,7 @@ spec:
           # Google Cloud DNS is the DNS provider
           cloudDNS:
             # GCP project ID
-            project: coder-demo-1
+            project: <gcp-project-id>
             # secret used to access the GCP service account
             serviceAccountSecretRef:
               name: clouddns-dns01-solver-svc-acct

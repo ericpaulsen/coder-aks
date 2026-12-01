@@ -3,19 +3,24 @@ coder:
   - /bin/sh
   commandArgs:
   - -c
-  # az & gcloud CLIs auth'd prior to instantiating Coder server. The workload
-  # identity webhook injects AZURE_CLIENT_ID, AZURE_TENANT_ID, and
-  # AZURE_FEDERATED_TOKEN_FILE into the pod.
+  # az CLI auth'd prior to instantiating Coder server. The workload identity
+  # webhook injects AZURE_CLIENT_ID, AZURE_TENANT_ID, and
+  # AZURE_FEDERATED_TOKEN_FILE into the pod. This login expires after about an
+  # hour, so templates that call az log in again before each command.
+  #
+  # For GCP templates, uncomment the GCP volume and mount below and add this
+  # before `exec /opt/coder server`:
+  #   gcloud auth activate-service-account --key-file=/var/secrets/gcp/gcp-service-account-key &&
   - >-
     az login --service-principal -u "$AZURE_CLIENT_ID" -t "$AZURE_TENANT_ID"
     --federated-token "$(cat "$AZURE_FEDERATED_TOKEN_FILE")" &&
-    gcloud auth activate-service-account --key-file=/var/secrets/gcp/gcp-service-account-key &&
     exec /opt/coder server
 
   image:
-    # custom image with az & gcloud CLIs installed
-    repo: "docker.io/ericpaulsen/coder-multi-cloud"
-    tag: "2.22.0"
+    # ghcr.io/coder/coder with the az & gcloud CLIs added. Rebuild it for each
+    # Coder release and keep the tag in sync with the Coder version.
+    repo: "<registry>/coder-multi-cloud" # built from image/Dockerfile
+    tag: "2.38.11"
     pullPolicy: Always
 
   # Microsoft Entra Workload ID: the pod exchanges its service account token
@@ -35,39 +40,41 @@ coder:
       # client ID of the user-assigned managed identity
       azure.workload.identity/client-id: <managed-identity-client-id>
 
-  # GCP credentials for Terraform
+  # A private CA, plus optional GCP credentials for Terraform and a GKE
+  # kubeconfig. No template in this repo uses GCP or GKE, so those are
+  # commented out; uncomment them (and the gcloud login above) to use them.
   volumes:
-  - name: gke-kubeconfig
+  # - name: gke-kubeconfig
+  #   secret:
+  #     secretName: gke-kubeconfig
+  # - name: gcp-service-account-key
+  #   secret:
+  #     secretName: gcp-service-account-key
+  - name: private-ca
     secret:
-      secretName: gke-kubeconfig
-  - name: gcp-service-account-key
-    secret:
-      secretName: gcp-service-account-key
-  - name: eric-ca
-    secret:
-      secretName: eric-ca
+      secretName: private-ca
       items:
-      - key: eric-ca.pem
-        path: eric-ca.pem
+      - key: private-ca.pem
+        path: private-ca.pem
   volumeMounts:
-  - name: eric-ca
-    mountPath: /etc/ssl/certs/eric-ca.pem
-    subPath: eric-ca.pem
+  - name: private-ca
+    mountPath: /etc/ssl/certs/private-ca.pem
+    subPath: private-ca.pem
     readOnly: true
-  - name: gke-kubeconfig
-    mountPath: /var/secrets/gke
-    readOnly: false
-  - name: gcp-service-account-key
-    mountPath: /var/secrets/gcp
-    readOnly: true
+  # - name: gke-kubeconfig
+  #   mountPath: /var/secrets/gke
+  #   readOnly: true
+  # - name: gcp-service-account-key
+  #   mountPath: /var/secrets/gcp
+  #   readOnly: true
 
-# Coder configuration
+  # Coder configuration
   env:
   # DNS configuration
   - name: CODER_ACCESS_URL
-    value: https://eric-aks.demo.coder.com
+    value: https://coder.example.com
   - name: CODER_WILDCARD_ACCESS_URL
-    value: '*.eric-aks.demo.coder.com'
+    value: '*.coder.example.com'
 
   # Azure subscription that the azurerm Terraform provider deploys into
   - name: ARM_SUBSCRIPTION_ID
@@ -83,9 +90,9 @@ coder:
 
   # OIDC/SSO configuration
   - name: CODER_OIDC_ISSUER_URL
-    value: https://login.microsoftonline.com/110f0c0f-cd76-4717-a6f8-4eea3d0f8109/v2.0
+    value: https://login.microsoftonline.com/<tenant-id>/v2.0
   - name: CODER_OIDC_EMAIL_DOMAIN
-    value: accountscoder.onmicrosoft.com,coder.com
+    value: example.com
   - name: CODER_OIDC_CLIENT_ID
     valueFrom:
       secretKeyRef:
@@ -109,7 +116,7 @@ coder:
   - name: CODER_EXTERNAL_AUTH_0_TYPE
     value: gitlab
   - name: CODER_EXTERNAL_AUTH_0_ID
-    value: owo-gitlab
+    value: gitlab
   - name: CODER_EXTERNAL_AUTH_0_CLIENT_ID
     valueFrom:
       secretKeyRef:
@@ -121,13 +128,13 @@ coder:
         key: client-secret
         name: gitlab-secret
   - name: CODER_EXTERNAL_AUTH_0_VALIDATE_URL
-    value: https://owo.codes/oauth/token/info
+    value: https://gitlab.example.com/oauth/token/info
   - name: CODER_EXTERNAL_AUTH_0_AUTH_URL
-    value: https://owo.codes/oauth/authorize
+    value: https://gitlab.example.com/oauth/authorize
   - name: CODER_EXTERNAL_AUTH_0_TOKEN_URL
-    value: https://owo.codes/oauth/token
+    value: https://gitlab.example.com/oauth/token
   - name: CODER_EXTERNAL_AUTH_0_REGEX
-    value: owo\.codes
+    value: gitlab\.example\.com
 
   # GitHub SaaS integration
   - name: CODER_EXTERNAL_AUTH_1_TYPE
@@ -161,22 +168,20 @@ coder:
         key: client-secret
         name: jfrog-secret
   - name: CODER_EXTERNAL_AUTH_2_AUTH_URL
-    value: https://coderintegration.jfrog.io/ui/authorization
+    value: https://<instance>.jfrog.io/ui/authorization
   - name: CODER_EXTERNAL_AUTH_2_TOKEN_URL
-    value: https://coderintegration.jfrog.io/access/api/v1/integrations/app@01jwbmdntadh1z1em2ca840zc6/token
+    value: https://<instance>.jfrog.io/access/api/v1/integrations/<app-id>/token
   - name: CODER_EXTERNAL_AUTH_2_DISPLAY_ICON
     value: /icon/jfrog.svg
   - name: CODER_EXTERNAL_AUTH_2_SCOPES
     value: applied-permissions/user
 
   - name: CODER_SWAGGER_ENABLE
-    value: "true" # boolean to enable Swaggger API endpoint, /swagger
+    value: "true" # enables the Swagger API docs at /swagger
   - name: CODER_MAX_TOKEN_LIFETIME
     value: 8760h0m0s # 365 days - the max lifetime duration users can specify when creating an API token.
   - name: CODER_BROWSER_ONLY
     value: "false" # enables browser-only mode, to block SSH connections
-  - name: CODER_EXPERIMENTS
-    value: '*'
 
   # networking configuration
   - name: CODER_DERP_CONFIG_URL

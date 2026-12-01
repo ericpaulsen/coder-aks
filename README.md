@@ -5,7 +5,7 @@ deployment with configurations you'd expect from a Fortune 500 customer. These
 typically include:
 
 - Multi-cloud, multi-platform workspace provisioning ([see my webinar on this topic here](https://coder.com/webinars/multi-platform-multi-cloud-development-environments-with-coder/register))
-- CI/CD automation for template lifecycle and K8s deployment
+- CI/CD automation for the template lifecycle
 - Microsoft Entra ID Single Sign-On
 - Microsoft Entra Workload ID for keyless Terraform authentication to Azure
 - Managed PostgreSQL
@@ -13,9 +13,9 @@ typically include:
 
 ## Install Coder on AKS
 
-These steps reproduce the deployment in this repo. Replace the example names
-and the `<placeholders>` in [`helm/values.yaml`](./helm/values.yaml) with your
-own values.
+These steps reproduce the deployment in this repo. Replace the example names,
+the `coder.example.com` domain, and the `<placeholders>` in
+[`helm/values.yaml`](./helm/values.yaml) with your own values.
 
 1. Create an AKS cluster with the OIDC issuer and workload identity enabled:
 
@@ -70,9 +70,20 @@ own values.
    - OIDC: `azure-ad-secret`
    - External auth: `github-secret`, `gitlab-secret`, `jfrog-secret`
    - GCP and GKE: `gcp-service-account-key`, `gke-kubeconfig`
-   - Private CA: `eric-ca`
+   - Private CA: `private-ca`
 
    Remove the env vars, volumes, and startup commands for anything you don't use.
+
+1. Build the Coder image with the `az` and `gcloud` CLIs and push it to a
+   registry the cluster can pull from, such as Azure Container Registry. Use
+   the Coder version you're installing, and set `coder.image.repo` and
+   `coder.image.tag` in `helm/values.yaml` to match:
+
+   ```sh
+   docker build --build-arg CODER_VERSION=<coder-version> \
+     -t <registry>/coder-multi-cloud:<coder-version> image/
+   docker push <registry>/coder-multi-cloud:<coder-version>
+   ```
 
 1. Install Coder:
 
@@ -105,9 +116,10 @@ For a smaller proof of concept behind an Azure Application Gateway, see
 application. In-line comments provide context on the various sections
 and environment variables. A few things to note:
 
-- Primary endpoint is `eric-aks.demo.coder.com`, pointing to an Azure Load Balancer
-- Coder image is `ericpaulsen/coder-multi-cloud:<coder-version>`, which is the
-  official Coder image with the `az` & `gcloud` CLIs added
+- The access URL is `coder.example.com` (replace with your own domain), pointing to an Azure Load Balancer
+- Coder image is `coder-multi-cloud:<coder-version>`, built from
+  [`image/Dockerfile`](./image/Dockerfile): the official Coder image with the
+  `az` & `gcloud` CLIs added
 - A GCP service account key and a GKE `kubeconfig` are mounted into the Coder pod
 - GitHub, GitLab, and JFrog Artifactory integrations enable access from Coder workspaces
 - Terraform authenticates to Azure with Microsoft Entra Workload ID, configured
@@ -138,9 +150,11 @@ For more templates and modules, see the [Coder registry](https://registry.coder.
 ## CI/CD Automation
 
 GitHub Actions in [`.github/workflows`](./.github/workflows) push each
-template into Coder when its directory changes on `main`. Configure these in
-the repository settings:
+template into Coder. They run manually (`workflow_dispatch`); add a `push`
+trigger, as noted in each file, to push templates on every change. Configure
+these in the repository settings:
 
+- `CODER_URL` variable: your Coder access URL
 - `CODER_SESSION_TOKEN` secret: a long-lived token from `coder tokens create`
 - `AZURE_RESOURCE_GROUP` and `AZURE_SUBNET_ID` variables: passed to the
   Windows template as its `resource_group_name` and `subnet_id` variables
@@ -148,6 +162,6 @@ the repository settings:
 Each workflow runs the equivalent of:
 
 ```sh
-coder login https://eric-aks.demo.coder.com
+coder login https://coder.example.com
 coder templates push <template-name> --directory templates/<template-name>
 ```

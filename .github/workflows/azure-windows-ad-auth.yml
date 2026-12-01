@@ -1,16 +1,14 @@
 name: Push azure-windows-ad-auth template
 
+# Manual-only example. To push on every change instead, add a trigger such as:
+#   push:
+#     branches: [main]
+#     paths: ["templates/azure-windows-ad-auth/**"]
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "templates/azure-windows-ad-auth/**"
-      - ".github/workflows/azure-windows-ad-auth.yml"
   workflow_dispatch:
 
 env:
-  CODER_URL: https://eric-aks.demo.coder.com
+  CODER_URL: ${{ vars.CODER_URL }}
   CODER_SESSION_TOKEN: ${{ secrets.CODER_SESSION_TOKEN }}
 
 jobs:

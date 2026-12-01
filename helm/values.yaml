@@ -15,8 +15,8 @@ coder:
   image:
     # ghcr.io/coder/coder with the az & gcloud CLIs added. Rebuild it for each
     # Coder release and keep the tag in sync with the Coder version.
-    repo: "docker.io/ericpaulsen/coder-multi-cloud"
-    tag: "2.22.1"
+    repo: "<registry>/coder-multi-cloud" # built from image/Dockerfile
+    tag: "2.38.11"
     pullPolicy: Always
 
   # Microsoft Entra Workload ID: the pod exchanges its service account token
@@ -44,16 +44,16 @@ coder:
   - name: gcp-service-account-key
     secret:
       secretName: gcp-service-account-key
-  - name: eric-ca
+  - name: private-ca
     secret:
-      secretName: eric-ca
+      secretName: private-ca
       items:
-      - key: eric-ca.pem
-        path: eric-ca.pem
+      - key: private-ca.pem
+        path: private-ca.pem
   volumeMounts:
-  - name: eric-ca
-    mountPath: /etc/ssl/certs/eric-ca.pem
-    subPath: eric-ca.pem
+  - name: private-ca
+    mountPath: /etc/ssl/certs/private-ca.pem
+    subPath: private-ca.pem
     readOnly: true
   - name: gke-kubeconfig
     mountPath: /var/secrets/gke
@@ -66,9 +66,9 @@ coder:
   env:
   # DNS configuration
   - name: CODER_ACCESS_URL
-    value: https://eric-aks.demo.coder.com
+    value: https://coder.example.com
   - name: CODER_WILDCARD_ACCESS_URL
-    value: '*.eric-aks.demo.coder.com'
+    value: '*.coder.example.com'
 
   # Azure subscription that the azurerm Terraform provider deploys into
   - name: ARM_SUBSCRIPTION_ID
@@ -84,9 +84,9 @@ coder:
 
   # OIDC/SSO configuration
   - name: CODER_OIDC_ISSUER_URL
-    value: https://login.microsoftonline.com/110f0c0f-cd76-4717-a6f8-4eea3d0f8109/v2.0
+    value: https://login.microsoftonline.com/<tenant-id>/v2.0
   - name: CODER_OIDC_EMAIL_DOMAIN
-    value: accountscoder.onmicrosoft.com,coder.com
+    value: example.com
   - name: CODER_OIDC_CLIENT_ID
     valueFrom:
       secretKeyRef:
@@ -110,7 +110,7 @@ coder:
   - name: CODER_EXTERNAL_AUTH_0_TYPE
     value: gitlab
   - name: CODER_EXTERNAL_AUTH_0_ID
-    value: owo-gitlab
+    value: gitlab
   - name: CODER_EXTERNAL_AUTH_0_CLIENT_ID
     valueFrom:
       secretKeyRef:
@@ -122,13 +122,13 @@ coder:
         key: client-secret
         name: gitlab-secret
   - name: CODER_EXTERNAL_AUTH_0_VALIDATE_URL
-    value: https://owo.codes/oauth/token/info
+    value: https://gitlab.example.com/oauth/token/info
   - name: CODER_EXTERNAL_AUTH_0_AUTH_URL
-    value: https://owo.codes/oauth/authorize
+    value: https://gitlab.example.com/oauth/authorize
   - name: CODER_EXTERNAL_AUTH_0_TOKEN_URL
-    value: https://owo.codes/oauth/token
+    value: https://gitlab.example.com/oauth/token
   - name: CODER_EXTERNAL_AUTH_0_REGEX
-    value: owo\.codes
+    value: gitlab\.example\.com
 
   # GitHub SaaS integration
   - name: CODER_EXTERNAL_AUTH_1_TYPE
@@ -162,9 +162,9 @@ coder:
         key: client-secret
         name: jfrog-secret
   - name: CODER_EXTERNAL_AUTH_2_AUTH_URL
-    value: https://coderintegration.jfrog.io/ui/authorization
+    value: https://<instance>.jfrog.io/ui/authorization
   - name: CODER_EXTERNAL_AUTH_2_TOKEN_URL
-    value: https://coderintegration.jfrog.io/access/api/v1/integrations/app@01jwbmdntadh1z1em2ca840zc6/token
+    value: https://<instance>.jfrog.io/access/api/v1/integrations/<app-id>/token
   - name: CODER_EXTERNAL_AUTH_2_DISPLAY_ICON
     value: /icon/jfrog.svg
   - name: CODER_EXTERNAL_AUTH_2_SCOPES

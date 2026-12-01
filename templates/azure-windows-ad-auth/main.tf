@@ -2,13 +2,35 @@ terraform {
   required_providers {
     coder = {
       source  = "coder/coder"
-      version = "~> 0.11.0"
+      version = ">= 2.0"
     }
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 3.53"
+      version = "~> 5.0"
+    }
+    random = {
+      source = "hashicorp/random"
+    }
+    null = {
+      source = "hashicorp/null"
     }
   }
+}
+
+variable "resource_group_name" {
+  type        = string
+  description = "Existing resource group to create workspace VMs in."
+}
+
+variable "subnet_id" {
+  type        = string
+  description = "ID of an existing subnet for workspace VMs, e.g. the AKS node subnet."
+}
+
+variable "location" {
+  type        = string
+  description = "Azure region of the resource group and subnet."
+  default     = "eastus2"
 }
 
 # Authenticates with the workload identity that the Coder pod runs as.
@@ -18,19 +40,13 @@ provider "azurerm" {
   use_aks_workload_identity = true
 }
 
-provider "coder" {
-}
-
 data "coder_workspace" "me" {}
+data "coder_workspace_owner" "me" {}
 
 resource "coder_agent" "main" {
-  arch           = "amd64"
-  auth           = "azure-instance-identity"
-  os             = "windows"
-  startup_script = <<-EOT
-
-  EOT
-
+  arch = "amd64"
+  auth = "azure-instance-identity"
+  os   = "windows"
   metadata {
     key          = "cpu"
     display_name = "CPU Usage"
@@ -54,7 +70,7 @@ resource "coder_agent" "main" {
   }
 }
 
-#Generate random password for default user
+# Generate random password for default user
 resource "random_password" "admin_password" {
   length  = 16
   special = true
@@ -64,35 +80,33 @@ resource "random_password" "admin_password" {
   override_special = "~!@#$%^*_-+=`|\\(){}[]:;,.?/"
 }
 
-#Generate random computer name
+# Generate random computer name
 resource "random_string" "computer_name" {
   length  = 15
   special = false
 }
 
 locals {
-  prefix              = "coder-${data.coder_workspace.me.owner}-${data.coder_workspace.me.name}"
-  resource_group_name = "MC_eric-rg_eric-cluster_eastus2"
-  subnet_id           = "/subscriptions/05e8b285-4ce1-46a3-b4c9-f51ba67d6acc/resourceGroups/MC_eric-rg_eric-cluster_eastus2/providers/Microsoft.Network/virtualNetworks/aks-vnet-94756878/subnets/aks-subnet"
-
-  admin_username = "coder"
+  prefix              = "coder-${data.coder_workspace_owner.me.name}-${data.coder_workspace.me.name}"
+  resource_group_name = var.resource_group_name
+  admin_username      = "coder"
 }
 
-#Create network interface
+# Create network interface
 resource "azurerm_network_interface" "main" {
   name                = "${local.prefix}-nic"
   resource_group_name = local.resource_group_name
-  location            = "eastus2"
+  location            = var.location
   ip_configuration {
     name                          = "internal"
-    subnet_id                     = local.subnet_id
+    subnet_id                     = var.subnet_id
     private_ip_address_allocation = "Dynamic"
   }
   tags = {
     Coder_Provisioned = "true"
     Environment       = "Production"
     Usecase           = "test"
-    UserName          = "${data.coder_workspace.me.owner}"
+    UserName          = data.coder_workspace_owner.me.name
   }
 }
 
@@ -101,7 +115,7 @@ resource "azurerm_windows_virtual_machine" "main" {
   name                  = "${local.prefix}-vm"
   admin_username        = local.admin_username
   admin_password        = random_password.admin_password.result
-  location              = "eastus2"
+  location              = var.location
   resource_group_name   = local.resource_group_name
   network_interface_ids = [azurerm_network_interface.main.id]
   size                  = "Standard_DS1_v2"
@@ -150,14 +164,14 @@ resource "azurerm_windows_virtual_machine" "main" {
 
   provisioner "local-exec" {
     when    = destroy
-    command = "az vm run-command invoke  --command-id RunPowerShellScript --name ${self.name} -g ${self.resource_group_name} --scripts 'Dsregcmd /leave'"
+    command = "az vm run-command invoke --command-id RunPowerShellScript --name ${self.name} -g ${self.resource_group_name} --scripts 'Dsregcmd /leave'"
   }
 
   tags = {
     Coder_Provisioned = "true"
     Environment       = "Production"
     Usecase           = "test"
-    UserName          = "${data.coder_workspace.me.owner}"
+    UserName          = data.coder_workspace_owner.me.name
   }
 }
 
@@ -180,7 +194,7 @@ resource "null_resource" "start" {
   }
 }
 
-#Hide Nerwork Interface from metadata
+# Hide network Interface from metadata
 resource "coder_metadata" "hide_azurerm_network_interface" {
   count       = data.coder_workspace.me.start_count
   resource_id = azurerm_network_interface.main.id
@@ -191,28 +205,28 @@ resource "coder_metadata" "hide_azurerm_network_interface" {
   }
 }
 
-#Hide Null Resounce (start VM) from metadata
+# Hide null resource (start VM) from metadata
 resource "coder_metadata" "hide_null_resource" {
   count       = data.coder_workspace.me.start_count
   resource_id = null_resource.start[0].id
   hide        = true
 }
 
-#Hide Random Password from metadata
+# Hide random Password from metadata
 resource "coder_metadata" "hide_random_password" {
   count       = data.coder_workspace.me.start_count
   resource_id = random_password.admin_password.id
   hide        = true
 }
 
-#Hide Random String from metadata
+# Hide random String from metadata
 resource "coder_metadata" "hide_computer_name" {
   count       = data.coder_workspace.me.start_count
   resource_id = random_string.computer_name.id
   hide        = true
 }
 
-#Coder metadata
+# Coder metadata
 resource "coder_metadata" "ceic" {
   resource_id = azurerm_windows_virtual_machine.main.id
   item {

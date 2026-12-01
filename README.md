@@ -65,9 +65,14 @@ own values.
    zone is in Azure DNS, use the cert-manager
    [Azure DNS solver](https://cert-manager.io/docs/configuration/acme/dns01/azuredns/) instead.
 
-1. Create the secrets that `helm/values.yaml` references for OIDC
-   (`azure-ad-secret`) and external auth (`github-secret`, `gitlab-secret`,
-   `jfrog-secret`). Remove the env vars for any integration you don't use.
+1. Create the secrets that `helm/values.yaml` references:
+
+   - OIDC: `azure-ad-secret`
+   - External auth: `github-secret`, `gitlab-secret`, `jfrog-secret`
+   - GCP and GKE: `gcp-service-account-key`, `gke-kubeconfig`
+   - Private CA: `eric-ca`
+
+   Remove the env vars, volumes, and startup commands for anything you don't use.
 
 1. Install Coder:
 
@@ -82,7 +87,8 @@ own values.
    IP from `kubectl get svc coder -n coder`.
 
 1. Optionally, install [coder-logstream-kube](https://github.com/coder/coder-logstream-kube)
-   to stream Kubernetes pod events into workspace startup logs:
+   to stream Kubernetes pod events into workspace startup logs. The chart
+   creates its own service account and RBAC:
 
    ```sh
    helm repo add coder-logstream-kube https://helm.coder.com/logstream-kube
@@ -100,15 +106,16 @@ application. In-line comments provide context on the various sections
 and environment variables. A few things to note:
 
 - Primary endpoint is `eric-aks.demo.coder.com`, pointing to an Azure Load Balancer
-- Coder image is `ericpaulsen/coder-multi-cloud:<coder-version>`, which includes `az` & `gcloud` CLIs
-- GCP, GKE service account key and `kubeconfig` is mounted into the Coder pod
+- Coder image is `ericpaulsen/coder-multi-cloud:<coder-version>`, which is the
+  official Coder image with the `az` & `gcloud` CLIs added
+- A GCP service account key and a GKE `kubeconfig` are mounted into the Coder pod
 - GitHub, GitLab, and JFrog Artifactory integrations enable access from Coder workspaces
 - Terraform authenticates to Azure with Microsoft Entra Workload ID, configured
   by the `azure.workload.identity/use` pod label and the
   `azure.workload.identity/client-id` service account annotation
 - Application state is stored in Azure Database for PostgreSQL Flexible Server
 
-`/cert-manager` stores YAML configuration for the `cert-manager`, responsible
+`/helm/cert-manager` stores YAML configuration for the `cert-manager`, responsible
 for issuing, rotating TLS certificates for Coder. The certificate is created as
 a K8s TLS secret, and mounted into Coder using the `coder.tls.secretNames` value.
 
@@ -116,18 +123,31 @@ For more information on `cert-manager`, [see here](https://cert-manager.io/).
 
 ## Templates
 
-Templates are a Coder construct represented as Terraform files, used to
-provision infrastructure for the cloud development environment (Coder workspace).
-Each template in `/templates` corresponds to a unique development workflow or
-use-case, spelled out in the `README.md` file.
+Templates are Terraform files that Coder uses to provision workspaces. This
+repo includes two starter templates:
+
+- [`templates/kubernetes`](./templates/kubernetes): a container workspace in
+  the same AKS cluster as Coder, with code-server, git-clone, and dotfiles
+  modules from the [Coder registry](https://registry.coder.com)
+- [`templates/azure-windows-ad-auth`](./templates/azure-windows-ad-auth): a
+  Windows VM in Azure with Microsoft Entra ID sign-in over RDP, provisioned
+  with the workload identity
+
+For more templates and modules, see the [Coder registry](https://registry.coder.com/templates).
 
 ## CI/CD Automation
 
-Templates are pushed into Coder on each commit via GitHub Actions configured in
-`.github/workflows/`. The basic premise for this workflow is to push the template
-changes into Coder via the below commands:
+GitHub Actions in [`.github/workflows`](./.github/workflows) push each
+template into Coder when its directory changes on `main`. Configure these in
+the repository settings:
 
-```fish
+- `CODER_SESSION_TOKEN` secret: a long-lived token from `coder tokens create`
+- `AZURE_RESOURCE_GROUP` and `AZURE_SUBNET_ID` variables: passed to the
+  Windows template as its `resource_group_name` and `subnet_id` variables
+
+Each workflow runs the equivalent of:
+
+```sh
 coder login https://eric-aks.demo.coder.com
-coder templates push <template-name>
+coder templates push <template-name> --directory templates/<template-name>
 ```

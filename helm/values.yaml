@@ -13,9 +13,10 @@ coder:
     exec /opt/coder server
 
   image:
-    # custom image with az & gcloud CLIs installed
+    # ghcr.io/coder/coder with the az & gcloud CLIs added. Rebuild it for each
+    # Coder release and keep the tag in sync with the Coder version.
     repo: "docker.io/ericpaulsen/coder-multi-cloud"
-    tag: "2.22.0"
+    tag: "2.22.1"
     pullPolicy: Always
 
   # Microsoft Entra Workload ID: the pod exchanges its service account token
@@ -35,7 +36,7 @@ coder:
       # client ID of the user-assigned managed identity
       azure.workload.identity/client-id: <managed-identity-client-id>
 
-  # GCP credentials for Terraform
+  # GCP credentials for Terraform, a GKE kubeconfig, and a private CA
   volumes:
   - name: gke-kubeconfig
     secret:
@@ -56,12 +57,12 @@ coder:
     readOnly: true
   - name: gke-kubeconfig
     mountPath: /var/secrets/gke
-    readOnly: false
+    readOnly: true
   - name: gcp-service-account-key
     mountPath: /var/secrets/gcp
     readOnly: true
 
-# Coder configuration
+  # Coder configuration
   env:
   # DNS configuration
   - name: CODER_ACCESS_URL
@@ -170,13 +171,11 @@ coder:
     value: applied-permissions/user
 
   - name: CODER_SWAGGER_ENABLE
-    value: "true" # boolean to enable Swaggger API endpoint, /swagger
+    value: "true" # enables the Swagger API docs at /swagger
   - name: CODER_MAX_TOKEN_LIFETIME
     value: 8760h0m0s # 365 days - the max lifetime duration users can specify when creating an API token.
   - name: CODER_BROWSER_ONLY
     value: "false" # enables browser-only mode, to block SSH connections
-  - name: CODER_EXPERIMENTS
-    value: '*'
 
   # networking configuration
   - name: CODER_DERP_CONFIG_URL
